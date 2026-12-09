@@ -2,6 +2,8 @@
 
 디즈니플러스 같은 영상 앱 위에 한국어 문구를 띄울 수 있는지 확인하는 작은 테스트 앱입니다. 앱 버전은 `0.1.0-test`, Android 8.0 이상을 대상으로 합니다.
 
+[테스트 APK](downloads/Naemam_Subtitles_Overlay_Test_0.1.0.apk) · [검증 기록](BUILD.md) · [파일 해시](downloads/SHA256SUMS.txt)
+
 ## 휴대폰에서 확인하기
 
 1. 제공된 `Naemam_Subtitles_Overlay_Test_0.1.0.apk`를 휴대폰에서 열어 설치합니다.
@@ -49,7 +51,15 @@ gradle --no-daemon :app:assembleDebug :app:lintDebug
 
 APK 경로: `app/build/outputs/apk/debug/app-debug.apk`
 
-저장소의 `android-overlay-prototype` 브랜치에 있는 GitHub Actions가 APK 빌드, lint, 서명 확인, 패키지 정보와 권한 검사를 실행합니다. 생성된 APK와 해시는 해당 실행의 아티팩트에서 받을 수 있습니다.
+GitHub Actions 빌드 설정도 포함되어 있습니다. 이번 실행은 서버 배정 전에 중단되어, 현재 제공하는 APK는 아래의 직접 빌드 방식으로 만들었습니다. Java 컴파일, Android 리소스·DEX 생성, APK 서명·정렬·권한 검사를 통과했습니다. Gradle lint와 실제 기기 실행 검사는 아직 수행하지 못했습니다.
+
+Gradle 없이 공식 Android SDK Build Tools와 컴파일러 모듈이 있는 Java 환경에서도 만들 수 있습니다.
+
+```sh
+python3 build_apk.py --android-jar /path/to/android-36/android.jar --build-tools /path/to/build-tools/35.0.0 --keystore /private/path/android-debug.keystore --out /path/to/output
+```
+
+서명 키는 저장소 밖에 두고 다음 테스트 빌드에 재사용합니다. 키 파일은 배포 파일에 포함하지 않습니다.
 
 테스트용 debug 서명 APK입니다. 서명이 달라진 후속 테스트 APK로 업데이트할 때 설치 오류가 나면 기존 테스트 앱을 제거한 뒤 새 APK를 설치할 수 있습니다. 이 앱은 사용자 자막 파일을 저장하지 않습니다.
 
