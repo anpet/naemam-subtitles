@@ -5,8 +5,9 @@ import subprocess
 import sys
 
 apk = Path(sys.argv[1]).resolve()
-sdk = Path(os.environ['ANDROID_HOME'])
-aapt = sdk / 'build-tools' / '35.0.0' / 'aapt'
+build_tools = (Path(sys.argv[2]) if len(sys.argv) > 2
+               else Path(os.environ['ANDROID_HOME']) / 'build-tools' / '35.0.0')
+aapt = build_tools / 'aapt'
 output = subprocess.check_output([str(aapt), 'dump', 'permissions', str(apk)], text=True)
 permissions = {
     line.split("name='", 1)[1].split("'", 1)[0]
