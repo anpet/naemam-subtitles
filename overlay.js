@@ -31,7 +31,7 @@
   const fmt = ms => { ms = Math.max(0, Math.floor(ms)); return String(Math.floor(ms / 3600000)).padStart(2, '0') + ':' + String(Math.floor(ms / 60000) % 60).padStart(2, '0') + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0'); };
   function setPosition() { host.style.setProperty('--overlay-left', x + 'px'); host.style.setProperty('--overlay-top', y + 'px'); host.style.setProperty('--overlay-width', width + 'px'); }
   function clamp() { if (disposed) return; width = Math.max(Math.min(320, innerWidth - 20), Math.min(width, innerWidth - 20)); setPosition(); const rect = host.getBoundingClientRect(); x = Math.max(10, Math.min(x, innerWidth - rect.width - 10)); y = Math.max(32, Math.min(y, innerHeight - rect.height - 12)); setPosition(); }
-  function reveal() { if (!host.isConnected) showOnTop(); settings.hidden = false; stage.classList.add('editing'); activate(); }
+  function reveal() { settings.hidden = false; stage.classList.add('editing'); activate(); }
   function hideSettings() { settings.hidden = true; stage.classList.remove('editing'); activate(); }
   function activate() { keyboardActive = true; stage.focus({preventScroll: true}); }
   function dispose() { if (disposed) return; disposed = true; playing = false; cancelAnimationFrame(raf); stopSync(); abort.abort(); host.remove(); delete globalThis[singleton]; lastBytes = null; cues = []; loadedSubtitles = null; }
@@ -95,7 +95,6 @@
     syncAbort?.abort(); syncAbort = null; syncTarget = null; syncHasTime = false;
   }
   function visibleArea(element) {
-    if (element.checkVisibility && !element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return 0;
     const rect = element.getBoundingClientRect(), view = element.ownerDocument.defaultView;
     const css = view.getComputedStyle(element);
     if (css.display === 'none' || css.visibility === 'hidden' || css.opacity === '0') return 0;
@@ -186,46 +185,9 @@
   on(delayInput, 'change', () => setDelay(delayInput.valueAsNumber * 1000));
   on(delayInput, 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setDelay(delayInput.valueAsNumber * 1000); } });
   function stamp(text) { const m = text.trim().match(/^(\d{1,6}):([0-5]\d):([0-5]\d)[,.](\d{1,3})$/); return m ? (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000 + Number(m[4].padEnd(3, '0')) : null; }
-  // Bounded, forward-only tag scanning avoids regex backtracking on broken files.
-  function scanTags(source) {
-    const tags = []; let cursor = 0;
-    while (cursor < source.length) {
-      const start = source.indexOf('<', cursor); if (start < 0) break;
-      if (source.startsWith('<!--', start)) {
-        const close = source.indexOf('-->', start + 4), end = close < 0 ? source.length : close + 3;
-        tags.push({name: '!--', closing: false, start, end, attributes: ''});
-        if (tags.length > 250000) throw Error('자막 태그가 너무 많습니다. 파일을 나누어 주세요.');
-        cursor = end; continue;
-      }
-      let end = start + 1, quote = '';
-      for (; end < source.length; end++) {
-        if (end - start > 4096) throw Error('너무 길거나 닫히지 않은 자막 태그가 있습니다.');
-        const char = source[end];
-        if (quote) { if (char === quote) quote = ''; }
-        else if (char === '"' || char === "'") quote = char;
-        else if (char === '>' || char === '<') break;
-      }
-      if (source[end] === '>') {
-        const text = source.slice(start + 1, end), match = text.match(/^(\/?)([a-z][a-z0-9:-]*)(?=\s|\/|$)/i);
-        if (match) tags.push({name: match[2].toLowerCase(), closing: !!match[1], start, end: end + 1, attributes: text.slice(match[0].length)});
-        cursor = end + 1;
-      } else cursor = end;
-      if (tags.length > 250000) throw Error('자막 태그가 너무 많습니다. 파일을 나누어 주세요.');
-    }
-    return tags;
-  }
-  function mapTags(source, action) {
-    let result = '', cursor = 0;
-    for (const tag of scanTags(source)) { result += source.slice(cursor, tag.start) + action(tag, source.slice(tag.start, tag.end)); cursor = tag.end; }
-    return result + source.slice(cursor);
-  }
-  function limitCaption(text) { if (text.length > 32768) throw Error('한 자막의 글자는 32,768자 이하여야 합니다.'); return text; }
-  function clean(text) {
-    limitCaption(text);
-    return mapTags(text, (tag, raw) => tag.name === 'br' ? '\n' : ['i', 'b', 'u', 's', 'font'].includes(tag.name) ? '' : raw).replace(/\{\\[^{}]*\}/g, '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, part) => { const p = part.toLowerCase(), known = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '}; if (p in known) return known[p]; const n = p.startsWith('#x') ? parseInt(p.slice(2), 16) : parseInt(p.slice(1), 10); return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '\uFFFD'; }).trim();
-  }
+  function clean(text) { return text.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/?(?:i|b|u|s|font)(?:\s+[^>]*)?>/gi, '').replace(/\{\\[^}]*\}/g, '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, part) => { const p = part.toLowerCase(), known = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '}; if (p in known) return known[p]; const n = p.startsWith('#x') ? parseInt(p.slice(2), 16) : parseInt(p.slice(1), 10); return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; }).trim(); }
   function parseSrt(raw) { const lines = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'), found = []; let skipped = 0;
-    for (let i = 0; i < lines.length; i++) { if (!lines[i].includes('-->')) continue; const m = lines[i].match(/^\s*(\d{1,6}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,6}:\d{2}:\d{2}[,.]\d{1,3})(?:\s+.*)?\s*$/); if (!m) { skipped++; continue; } const start = stamp(m[1]), end = stamp(m[2]), body = []; let j = i + 1; while (j < lines.length && lines[j].trim()) { if (/^\s*\d{1,6}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(lines[j]) || (/^\s*\d+\s*$/.test(lines[j]) && /^\s*\d{1,6}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(lines[j + 1] || ''))) break; body.push(lines[j++]); } i = j - 1; const text = clean(body.join('\n')); if (start === null || end === null || end <= start || !text) { skipped++; continue; } found.push({start, end, text, id: found.length}); if (found.length > 30000) throw Error('자막 30,000개 이하의 파일을 선택해 주세요.'); }
+    for (let i = 0; i < lines.length; i++) { if (!lines[i].includes('-->')) continue; const m = lines[i].match(/^\s*(\d{1,6}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,6}:\d{2}:\d{2}[,.]\d{1,3})(?:\s+.*)?\s*$/); if (!m) { skipped++; continue; } const start = stamp(m[1]), end = stamp(m[2]), body = []; let j = i + 1; while (j < lines.length && lines[j].trim()) { if (lines[j].includes('-->') || (/^\s*\d+\s*$/.test(lines[j]) && lines[j + 1]?.includes('-->'))) break; body.push(lines[j++]); } i = j - 1; const text = clean(body.join('\n')); if (start === null || end === null || end <= start || !text) { skipped++; continue; } found.push({start, end, text, id: found.length}); if (found.length > 30000) throw Error('자막 30,000개 이하의 파일을 선택해 주세요.'); }
     found.sort((a, b) => a.start - b.start || a.id - b.id); return {found, skipped};
   }
   // SAMI is read as text only. Its HTML, CSS, images and scripts are never inserted into the page.
@@ -243,68 +205,30 @@
     return attrs;
   }
   function captionText(source) {
-    limitCaption(source);
-    return decodeEntities(mapTags(source.replace(/\s+/g, ' '), tag => tag.name === 'br' || (tag.closing && ['p','div','center','li','tr','h1','h2','h3','h4','h5','h6','blockquote'].includes(tag.name)) ? '\n' : '')).split('\n').map(line => line.trim()).join('\n').trim();
+    return decodeEntities(source.replace(/\s+/g, ' ').replace(/<br\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi, '\n').replace(/<\/(?:p|div|center|li|tr|h[1-6]|blockquote)\s*>/gi, '\n').replace(/<\/?[a-z][a-z0-9:-]*\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi, '')).split('\n').map(line => line.trim()).join('\n').trim();
   }
   function parseSmi(raw) {
     const metadata = new Map(), tracks = new Map(); let skipped = 0, serial = 0, maxStart = 0;
-    const rawTags = scanTags(raw);
-    // Extract bounded metadata blocks without repeatedly searching an unmatched opener.
-    let duration = 0;
-    for (let i = 0; i < rawTags.length; i++) {
-      const tag = rawTags[i]; if (tag.closing || !['style', 'samiparam'].includes(tag.name)) continue;
-      let close = i + 1; while (close < rawTags.length && !(rawTags[close].closing && rawTags[close].name === tag.name)) close++;
-      if (close === rawTags.length) break;
-      const contents = raw.slice(tag.end, rawTags[close].start); i = close;
-      if (contents.length > 65536) throw Error('SMI의 스타일 또는 메타데이터가 너무 큽니다.');
-      if (tag.name === 'samiparam') { const match = contents.match(/\bduration\s*:\s*(\d+)\s*(?:;|})/i); if (match) duration = Number(match[1]); continue; }
-      const css = contents.replace(/<!--|-->/g, '').replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ''); let cursor = 0;
-      while (cursor < css.length) {
-        const open = css.indexOf('{', cursor); if (open < 0) break;
-        const closeBrace = css.indexOf('}', open + 1); if (closeBrace < 0) break;
-        const nextOpen = css.indexOf('{', open + 1); if (nextOpen >= 0 && nextOpen < closeBrace) { cursor = closeBrace + 1; continue; }
-        const selectors = css.slice(cursor, open).split(','), props = new Map();
-        const declarations = css.slice(open + 1, closeBrace), parts = []; let partStart = 0, quote = '';
-        for (let j = 0; j < declarations.length; j++) {
-          const char = declarations[j];
-          if (quote) { if (char === quote) quote = ''; }
-          else if (char === '"' || char === "'") quote = char;
-          else if (char === ';') { parts.push(declarations.slice(partStart, j)); partStart = j + 1; }
-        }
-        parts.push(declarations.slice(partStart));
-        for (const part of parts) {
-          const colon = part.indexOf(':'); if (colon < 0) continue;
-          const key = part.slice(0, colon).trim(); if (!/^[\w-]+$/.test(key)) continue;
-          let value = part.slice(colon + 1).trim();
-          if ((value[0] === '"' || value[0] === "'") && value.at(-1) === value[0]) value = value.slice(1, -1);
-          props.set(key.toLowerCase(), decodeEntities(value));
-        }
-        for (const selector of selectors) { const match = selector.trim().match(/^\.([a-z_][\w-]*)$/i); if (match) metadata.set(match[1].toLowerCase(), {name: props.get('name') || '', lang: props.get('lang') || ''}); }
-        cursor = closeBrace + 1;
+    for (const style of raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
+      const css = style[1].replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const rule of css.matchAll(/\.([a-z_][\w-]*)\s*\{([^}]*)\}/gi)) {
+        const props = new Map();
+        for (const prop of rule[2].matchAll(/([\w-]+)\s*:\s*(?:"([^"]*)"|'([^']*)'|([^;}]*))/g)) props.set(prop[1].toLowerCase(), decodeEntities((prop[2] ?? prop[3] ?? prop[4] ?? '').trim()));
+        metadata.set(rule[1].toLowerCase(), {name: props.get('name') || '', lang: props.get('lang') || ''});
       }
     }
-    const blocked = new Set(['script', 'style', 'head', 'title', 'iframe', 'object', 'svg', 'math']);
-    let safe = '', cursor = 0;
-    for (let i = 0; i < rawTags.length; i++) {
-      const tag = rawTags[i];
-      if (tag.name !== '!--' && (tag.closing || !blocked.has(tag.name))) continue;
-      safe += raw.slice(cursor, tag.start);
-      if (tag.name === '!--') { cursor = tag.end; continue; }
-      let close = i + 1; while (close < rawTags.length && !(rawTags[close].closing && rawTags[close].name === tag.name)) close++;
-      cursor = close < rawTags.length ? rawTags[close].end : raw.length; i = close;
-    }
-    safe += raw.slice(cursor);
-    const bodyTags = scanTags(safe), bodyOpen = bodyTags.find(tag => tag.name === 'body' && !tag.closing), bodyClose = bodyOpen && bodyTags.find(tag => tag.name === 'body' && tag.closing && tag.start >= bodyOpen.end);
-    const body = bodyOpen ? safe.slice(bodyOpen.end, bodyClose?.start ?? safe.length) : safe;
-    const asMatch = tag => Object.assign([body.slice(tag.start, tag.end), tag.attributes], {index: tag.start});
-    const blocks = scanTags(body).filter(tag => tag.name === 'sync' && !tag.closing).map(asMatch);
+    const metrics = raw.match(/<samiparam\b[^>]*>([\s\S]*?)<\/samiparam\s*>/i)?.[1].match(/\bmetrics\s*\{([^}]*)\}/i)?.[1];
+    const durationText = metrics?.match(/\bduration\s*:\s*(\d+)\s*(?:;|$)/i)?.[1], duration = durationText ? Number(durationText) : 0;
+    const safe = raw.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/<(script|style|head|title|iframe|object|svg|math)\b(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+    const body = safe.match(/<body\b[^>]*>([\s\S]*?)(?:<\/body\s*>|$)/i)?.[1] ?? safe;
+    const blocks = Array.from(body.matchAll(/<sync\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi));
     if (blocks.length > 100000) throw Error('SMI 시간 표시 100,000개 이하의 파일을 선택해 주세요.');
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i], startText = attributes(block[1]).get('start');
-      if (!startText || !/^\d+$/.test(startText) || !Number.isSafeInteger(Number(startText)) || Number(startText) > Number.MAX_SAFE_INTEGER - 5000) { skipped++; continue; }
+      if (!startText || !/^\d+$/.test(startText) || !Number.isSafeInteger(Number(startText))) { skipped++; continue; }
       const start = Number(startText); maxStart = Math.max(maxStart, start);
       const contents = body.slice(block.index + block[0].length, blocks[i + 1]?.index ?? body.length);
-      const paragraphs = scanTags(contents).filter(tag => tag.name === 'p' && !tag.closing).map(tag => Object.assign([contents.slice(tag.start, tag.end), tag.attributes], {index: tag.start})), grouped = new Map();
+      const paragraphs = Array.from(contents.matchAll(/<p\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)), grouped = new Map();
       const add = (className, text) => { const id = className.toLowerCase(); if (!grouped.has(id)) grouped.set(id, {className, parts: []}); grouped.get(id).parts.push(text); };
       if (paragraphs.length) {
         const prefix = captionText(contents.slice(0, paragraphs[0].index)); if (prefix) add('', prefix);
@@ -356,13 +280,6 @@
     if (/\.(smi|sami)$/i.test(name)) result = parseSmi(raw);
     else { const parsed = parseSrt(raw); result = {tracks: [{id: '', label: '기본 자막', cues: parsed.found}], common: [], skipped: parsed.skipped, inferredEnd: false, total: parsed.found.reduce((end, c) => Math.max(end, c.end), 0), defaultId: ''}; }
     if (!result.tracks.length || !result.tracks.some(track => track.cues.length || result.common.length)) throw Error('유효한 자막을 찾지 못했습니다. 파일 형식이나 인코딩을 확인해 주세요.');
-    // Bound simultaneous rendering as well as file size. Keep the prior file on rejection.
-    for (const track of result.tracks) {
-      const events = [...track.cues, ...result.common].flatMap(cue => [{time: cue.start, count: 1, chars: cue.text.length}, {time: cue.end, count: -1, chars: -cue.text.length}]);
-      events.sort((a, b) => a.time - b.time || a.count - b.count);
-      let count = 0, chars = 0;
-      for (const event of events) { count += event.count; chars += event.chars; if (count > 256 || chars > 131072) throw Error('같은 시간에 겹치는 자막이 너무 많습니다. 자막 파일을 확인해 주세요.'); }
-    }
     const preferred = preserve && result.tracks.some(track => track.id === languageInput.value) ? languageInput.value : result.defaultId;
     loadedSubtitles = result; loadedName = name; languageInput.replaceChildren();
     for (const track of result.tracks) { const option = document.createElement('option'); option.value = track.id; option.textContent = track.label; languageInput.append(option); }
@@ -443,7 +360,7 @@
   on(cueList, 'click', e => { const row = e.target.closest('button[data-cue-id]'); if (!row) return; const cue = cues.find(c => c.id === Number(row.dataset.cueId)); if (cue && seek(cue.start)) showStatus('선택한 대사로 이동했습니다.'); });
   drawCueList();
   on(speedInput, 'change', () => { position = time(); speed = Number(speedInput.value); anchorPosition = position; anchorTime = performance.now(); });
-  on(window, 'keydown', e => { if (!keyboardActive || !cues.length || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return; const path = [root.activeElement, ...e.composedPath()]; if (path.some(el => el?.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el?.tagName))) return; const key = e.key, space = e.code === 'Space' || key === ' '; if (space && path.some(el => el?.tagName === 'BUTTON')) return; if (!space && key !== 'ArrowLeft' && key !== 'ArrowRight') return; e.preventDefault(); e.stopImmediatePropagation(); if (space) { if (!e.repeat) togglePlay(); } else if (e.shiftKey) nudge(key === 'ArrowLeft' ? -100 : 100); else if (key === 'ArrowLeft') previous(); else following(); }, {capture: true});
+  on(window, 'keydown', e => { if (!keyboardActive || !cues.length || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return; const path = [root.activeElement, ...e.composedPath()]; if (path.some(el => el?.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el?.tagName))) return; const key = e.key, space = e.code === 'Space' || key === ' '; if (!space && key !== 'ArrowLeft' && key !== 'ArrowRight') return; e.preventDefault(); e.stopImmediatePropagation(); if (space) { if (!e.repeat) togglePlay(); } else if (e.shiftKey) nudge(key === 'ArrowLeft' ? -100 : 100); else if (key === 'ArrowLeft') previous(); else following(); }, {capture: true});
   on(window, 'pointerdown', e => { if (!e.composedPath().includes(host)) keyboardActive = false; }, {capture: true});
   on(stage, 'pointerdown', e => { keyboardActive = true; if (e.button !== 0 || e.composedPath().some(el => ['BUTTON', 'INPUT', 'SELECT', 'LABEL'].includes(el?.tagName)) || settings.contains(e.target)) return; activate(); const rect = host.getBoundingClientRect(); drag = {id: e.pointerId, x: e.clientX, y: e.clientY, left: rect.left, top: rect.top}; stage.setPointerCapture(e.pointerId); stage.classList.add('dragging'); e.preventDefault(); e.stopPropagation(); });
   on(stage, 'pointermove', e => { if (!drag || drag.id !== e.pointerId) return; x = drag.left + e.clientX - drag.x; y = drag.top + e.clientY - drag.y; clamp(); });
