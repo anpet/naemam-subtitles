@@ -1,0 +1,65 @@
+name: Android overlay prototype
+
+on:
+  push:
+    branches: [android-overlay-prototype]
+    paths:
+      - 'android-overlay-probe/app/**'
+      - 'android-overlay-probe/*.gradle'
+      - 'android-overlay-probe/gradle.properties'
+      - 'android-overlay-probe/verify_apk.py'
+      - '.github/workflows/android-overlay-prototype.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-overlay-prototype
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android-overlay-probe
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Prepare Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+      - name: Build APK and run lint
+        run: gradle --no-daemon --stacktrace --console=plain :app:assembleDebug :app:lintDebug
+      - name: Verify APK and prepare download
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Naemam_Subtitles_Overlay_Test_0.1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/Naemam_Subtitles_Overlay_Test_0.1.0.apk
+          python3 verify_apk.py dist/Naemam_Subtitles_Overlay_Test_0.1.0.apk
+          sha256sum dist/Naemam_Subtitles_Overlay_Test_0.1.0.apk > dist/SHA256SUMS.txt
+          cp README.md dist/README.md
+      - name: Upload APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Naemam-Subtitles-Overlay-Test-0.1.0
+          path: android-overlay-probe/dist/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload build reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Android-overlay-test-reports
+          path: android-overlay-probe/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 30
