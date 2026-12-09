@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">내맘대로 자막 · 테스트</string>
+    <string name="eyebrow">ANDROID · 표시 테스트</string>
+    <string name="title">영상 위에\n자막이 보일까요?</string>
+    <string name="intro">테스트 문구를 띄운 뒤 디즈니플러스를 전체화면으로 재생해 보세요.</string>
+    <string name="permission_button">1. 다른 앱 위에 표시 허용</string>
+    <string name="permission_done">표시 권한 허용됨</string>
+    <string name="start_button">2. 테스트 자막 띄우기</string>
+    <string name="stop_button">테스트 종료</string>
+    <string name="status_permission">먼저 표시 권한을 허용해 주세요.</string>
+    <string name="status_ready">준비됐어요. 테스트 자막을 띄워 보세요.</string>
+    <string name="status_running">테스트 실행 중 · 디즈니플러스로 이동해 주세요.</string>
+    <string name="instructions">문구를 끌면 위치를 바꿀 수 있어요.\n영상 위에서 문구와 초 숫자가 보이는지 확인해 주세요.\n자막의 × 버튼이나 실행 알림에서 종료할 수 있어요.</string>
+    <string name="scope">지금은 화면 표시를 확인하는 테스트 앱이에요. 자막 파일 재생과 자동 싱크는 다음 단계에서 추가합니다.</string>
+    <string name="privacy">기기 안에서만 동작합니다. 표시 권한과 실행 알림을 사용합니다.</string>
+    <string name="notification_hint">알림을 허용하면 알림창에서도 테스트를 종료할 수 있어요.</string>
+    <string name="overlay_caption">이 문장이 영상 위에 보이나요?\n내맘대로 자막</string>
+    <string name="overlay_timer">표시 테스트 %1$02d:%2$02d · 끌어서 이동</string>
+    <string name="close_symbol">×</string>
+    <string name="close_description">테스트 자막 닫기</string>
+    <string name="notification_channel">자막 표시 테스트</string>
+    <string name="notification_title">테스트 자막을 표시하고 있어요</string>
+    <string name="notification_body">눌러서 앱 열기 · 종료 버튼으로 자막 닫기</string>
+    <string name="notification_stop">종료</string>
+    <string name="start_error">자막을 띄우지 못했어요. 표시 권한을 확인한 뒤 다시 눌러 주세요.</string>
+    <string name="settings_error">설정에서 내맘대로 자막의 다른 앱 위에 표시 권한을 허용해 주세요.</string>
+    <string name="permission_revoked">표시 권한이 해제되어 테스트를 종료했어요.</string>
+</resources>
