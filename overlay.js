@@ -14,6 +14,7 @@
     .stage{position:relative;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#fff;border-radius:8px;background:rgba(0,0,0,var(--alpha,.5));padding:12px 20px;min-height:42px;outline:none;cursor:grab;user-select:none;touch-action:none}.stage.dragging{cursor:grabbing}.stage.no-cue:not(.editing){background:transparent}.stage:focus-visible{box-shadow:0 0 0 1px #bde7ca80}.subtitle{font-size:var(--font-size,30px);line-height:1.4;font-weight:700;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;max-height:48vh;overflow:auto;text-shadow:-1px -1px 2px #000,1px -1px 2px #000,-1px 1px 2px #000,1px 1px 2px #000,0 2px 5px #000;letter-spacing:normal}.empty{font-size:18px;color:#dcf1e2}
     .quick{position:absolute;right:3px;top:-27px;display:flex;align-items:center;gap:5px;opacity:0;transition:opacity .12s;pointer-events:none}.stage:hover .quick,.stage:focus-within .quick,.stage.editing .quick{opacity:1;pointer-events:auto}.quick button{font-size:10px;background:#14251fe8;padding:3px 7px}.clock{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;background:#14251fe8;color:#dbf0e2;padding:4px 7px;border-radius:5px;white-space:nowrap}
     .settings{position:fixed;top:16px;right:16px;width:350px;max-width:calc(100vw - 24px);max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#10231ff5;color:#dceddf;border:1px solid #516b5b;border-radius:12px;padding:16px;box-shadow:0 12px 40px #0006;cursor:default;touch-action:auto;font:12px/1.6 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;user-select:text;z-index:1}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:9px 0}.row label{display:flex;gap:6px;align-items:center}.row input[type=range]{width:140px;accent-color:#9ed6b0}.file{overflow-wrap:anywhere;font-size:11px;color:#9fb9ab;max-width:100%}.play{background:#285d40;min-width:94px}.time-input{width:72px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.note{font-size:11px;color:#adc8b7;margin:8px 0 0}.error{color:#ffb39e}.spacer{flex:1}.value{min-width:33px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}.drag-hint{font-size:10px;color:#9cb6a5}.title{font-size:15px;font-weight:650}.section-title{font-size:12px;font-weight:650;margin:15px 0 7px;padding-top:12px;border-top:1px solid #365246}.timeline{display:block;width:100%;margin:10px 0 4px;accent-color:#9ed6b0}.time-display{display:flex;justify-content:space-between;gap:8px;color:#b3cdbc;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}.search{width:100%;margin:0 0 7px}.cue-list{position:relative;max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid #365246;border-radius:6px}.cue{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #294338;border-radius:0;background:transparent;padding:7px 9px;line-height:1.5}.cue:last-child{border-bottom:0}.cue.active{background:#285d40;box-shadow:inset 3px 0 #a8e7ba}.cue-time{display:block;color:#a9c8b5;font:10px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}.cue-text{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.list-empty{padding:10px;color:#adc8b7}.pager{font-size:10px;color:#adc8b7}.pager button{font-size:10px;padding:3px 7px}.title-row{margin-top:0}
+    .cue-entry{display:flex;align-items:center;border-bottom:1px solid #294338}.cue-entry:last-child{border:0}.cue-entry .cue{min-width:0;border:0}.align-cue{display:none;flex-shrink:0;margin-right:6px;font-size:11px;padding:4px 7px;color:#ceecd6}.syncing .align-cue{display:block}
     @media(max-width:600px){.stage{padding:9px 12px}.subtitle{font-size:min(var(--font-size,30px),28px)}.settings{right:12px;top:12px;max-height:calc(100vh - 24px);padding:12px}.row{gap:6px}}
   `;
   root.append(style);
@@ -27,6 +28,8 @@
   let cues = [], total = 0, position = 0, playing = false, speed = 1, anchorTime = 0, anchorPosition = 0, raf = 0, disposed = false, keyboardActive = false, loadId = 0, lastBytes = null, lastName = '', drag = null, displayKey = '';
   let autoSync = false, delayMs = 0, syncHasTime = false, syncTarget = null, syncAbort = null, syncRaf = 0, syncTimer = 0, videoSerial = 0;
   const videoIds = new WeakMap();
+  const isDisney = location.protocol === 'https:' && /(^|\.)disneyplus\.com$/i.test(location.hostname);
+  let disneyClock = null, hadDisneyClock = false, disneyTimer = 0;
   let x = 40, y = 40, width = Math.min(760, innerWidth - 32);
   const fmt = ms => { ms = Math.max(0, Math.floor(ms)); return String(Math.floor(ms / 3600000)).padStart(2, '0') + ':' + String(Math.floor(ms / 60000) % 60).padStart(2, '0') + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0'); };
   function setPosition() { host.style.setProperty('--overlay-left', x + 'px'); host.style.setProperty('--overlay-top', y + 'px'); host.style.setProperty('--overlay-width', width + 'px'); }
@@ -47,10 +50,11 @@
   const syncRow = make('div', 'row'), syncLabel = make('label', ''), syncInput = document.createElement('input'); syncInput.type = 'checkbox'; syncInput.setAttribute('aria-label', '자동 싱크'); syncLabel.append(syncInput, document.createTextNode('자동 싱크 · 영상 시간 따라가기')); syncRow.append(syncLabel);
   const syncOptions = make('div', 'sync-options'); syncOptions.hidden = true;
   const videoRow = make('div', 'row'), videoLabel = make('label', '', '기준 영상'), videoInput = document.createElement('select'); videoInput.setAttribute('aria-label', '기준 영상'); videoInput.style.maxWidth = '170px'; videoLabel.append(videoInput); videoRow.append(videoLabel, btn('다시 찾기', () => discoverVideos(true)));
-  const delayRow = make('div', 'row'), delayLabel = make('label', '', '자막 지연'), delayInput = document.createElement('input'); delayInput.type = 'number'; delayInput.className = 'time-input'; delayInput.min = '-86400'; delayInput.max = '86400'; delayInput.step = '0.1'; delayInput.value = '0'; delayInput.setAttribute('aria-label', '자막 지연 초'); delayLabel.append(delayInput, document.createTextNode('초')); delayRow.append(delayLabel, btn('초기화', () => setDelay(0)));
+  const delayRow = make('div', 'row'), delayLabel = make('label', '', '자막 지연'), delayInput = document.createElement('input'); delayInput.type = 'number'; delayInput.className = 'time-input'; delayInput.min = '-86400'; delayInput.max = '86400'; delayInput.step = '0.001'; delayInput.value = '0'; delayInput.setAttribute('aria-label', '자막 지연 초'); delayLabel.append(delayInput, document.createTextNode('초')); delayRow.append(delayLabel, btn('초기화', () => setDelay(0)));
   const delayButtons = make('div', 'row'); delayButtons.append(btn('0.1초 빠르게', () => setDelay(delayMs - 100)), btn('0.1초 늦게', () => setDelay(delayMs + 100)));
   const syncStatus = make('div', 'note'); syncStatus.setAttribute('role', 'status');
-  syncOptions.append(videoRow, syncStatus, delayRow, delayButtons, make('div', 'note', '+는 자막을 늦게, −는 빠르게 표시합니다. 자동 싱크 중에는 아래 재생·이동 버튼과 단축키가 영상도 함께 조작합니다.'));
+  const comparison = make('div', 'note time'); comparison.hidden = true;
+  syncOptions.append(videoRow, syncStatus, comparison, delayRow, delayButtons, make('div', 'note', '+는 자막을 늦게, −는 빠르게 표시합니다. 자동 싱크 중에는 아래 재생·이동 버튼과 단축키가 영상도 함께 조작합니다.'));
   const transport = make('div', 'row');
   const prev = btn('← 이전', previous, '', '이전 자막'), playButton = btn('▶ 재생', togglePlay, 'play'), next = btn('다음 →', following, '', '다음 자막');
   transport.append(prev, playButton, next);
@@ -66,6 +70,7 @@
   const jumpButton = btn('이동', jump); timeRow.append(jumpButton);
   const speedRow = make('div', 'row'), speedLabel = make('label', '', '재생 속도'), speedInput = document.createElement('select'); speedInput.setAttribute('aria-label', '재생 속도'); for (const r of [.5, .75, 1, 1.25, 1.5, 2]) { const o = document.createElement('option'); o.value = String(r); o.textContent = r + '×'; o.selected = r === 1; speedInput.append(o); } speedLabel.append(speedInput); speedRow.append(speedLabel);
   const cueHeader = make('div', 'row'), cueTitle = make('span', 'title', '대사로 이동'), findCurrent = btn('현재 자막 찾기', showCurrentCue); cueHeader.append(cueTitle, make('span', 'spacer'), findCurrent);
+  const matchHint = make('div', 'note', '대사가 시작할 때 영상을 멈추고 해당 줄의 [지금 맞추기]를 누르세요.'); matchHint.hidden = true;
   const cueSearch = document.createElement('input'); cueSearch.type = 'search'; cueSearch.className = 'search'; cueSearch.placeholder = '대사를 검색하고 눌러서 이동'; cueSearch.setAttribute('aria-label', '자막 대사 검색');
   const cueList = make('div', 'cue-list'); cueList.setAttribute('aria-label', '자막 목록');
   const listPager = make('div', 'row pager'), listCount = make('span', ''), pagePrev = btn('앞 목록', () => { listPage--; drawCueList(); }), pageNext = btn('뒤 목록', () => { listPage++; drawCueList(); }); listPager.append(listCount, make('span', 'spacer'), pagePrev, pageNext);
@@ -76,7 +81,7 @@
   const sizeRow = make('div', 'row'); sizeRow.append(slider('폭', 25, 95, Math.round(width / innerWidth * 100), '%', value => { const center = x + width / 2; width = innerWidth * value / 100; x = center - width / 2; clamp(); }), make('span', 'drag-hint', '자막 배경을 끌어 위치 이동'));
   const note = make('div', 'note', 'Space 재생·일시정지 / ← 이전 / → 다음. 자막을 클릭한 상태에서 적용됩니다. 자동 싱크를 끄면 자막만 따로 재생합니다. 전용 전체 화면에서 보이지 않으면 극장 모드를 사용하세요.');
   const status = make('div', 'note', '불투명도 0%는 배경이 완전히 투명합니다.'); status.setAttribute('role', 'status');
-  settings.append(titleRow, fileRow, fileLabel, languageRow, make('div', 'section-title', '시간 맞추기'), syncRow, syncOptions, transport, timeline, timeDisplay, timeRow, fineRow, speedRow, status, make('div', 'section-title', '자막 모양'), look, sizeRow, cueHeader, cueSearch, cueList, listPager, note);
+  settings.append(titleRow, fileRow, fileLabel, languageRow, make('div', 'section-title', '시간 맞추기'), syncRow, syncOptions, transport, timeline, timeDisplay, timeRow, fineRow, speedRow, status, make('div', 'section-title', '자막 모양'), look, sizeRow, cueHeader, matchHint, cueSearch, cueList, listPager, note);
   const enable = value => { for (const b of [prev, playButton, next, minus, plus, backFive, forwardFive, jumpButton, minuteInput, secondInput, timeline, cueSearch, findCurrent]) b.disabled = !value; }; enable(false);
   const showStatus = (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); };
   // Read the media clock itself, never a second wall clock that can drift during buffering.
@@ -90,7 +95,51 @@
   }
   function readableVideo() { return connected(syncTarget) && !syncTarget.video.error && syncTarget.video.readyState >= 1 && Number.isFinite(syncTarget.video.currentTime); }
   function syncMessage(message) { if (syncStatus.textContent !== message) syncStatus.textContent = message; }
+  function preferDisney() { return isDisney && autoSync && videoInput.value === 'auto'; }
+  function requestPlayer(detail) {
+    const target = connected(syncTarget) && syncTarget.video.ownerDocument === document ? syncTarget.video : document;
+    return !target.dispatchEvent(new CustomEvent('naemam:disney:1:request', {detail, bubbles: true, composed: true, cancelable: true}));
+  }
+  function readDisneyClock() {
+    let result = null;
+    function receive(e) {
+      try {
+        if (typeof e.detail !== 'string' || e.detail.length > 120) return;
+        const data = JSON.parse(e.detail);
+        if (Number.isFinite(data?.ms) && data.ms >= 0 && data.ms <= 86400000)
+          result = {ms: data.ms, end: Number.isFinite(data.end) && data.end > 0 ? data.end : null};
+      } catch { /* Ignore malformed page events. */ }
+    }
+    const event = 'naemam:disney:1:response';
+    document.addEventListener(event, receive);
+    try { requestPlayer('read'); } finally { document.removeEventListener(event, receive); }
+    return result;
+  }
+  function resetClock() {
+    disneyClock = null; hadDisneyClock = false;
+    if (isDisney) requestPlayer('reset');
+  }
+  function sourceTime() {
+    if (preferDisney()) {
+      disneyClock = readDisneyClock();
+      if (disneyClock) { hadDisneyClock = true; return disneyClock.ms; }
+      // Do not jump to a different timeline if the player is temporarily rebuilding.
+      if (hadDisneyClock) return null;
+    } else disneyClock = null;
+    return readableVideo() ? syncTarget.video.currentTime * 1000 : null;
+  }
+  function playerFailed() {
+    if (preferDisney()) showStatus('Disney+에서 조작을 받지 않았습니다. 영상의 재생 버튼이나 시간 막대를 사용해 주세요.', true);
+  }
+  if (isDisney) {
+    on(document, 'naemam:disney:1:failed', playerFailed);
+    on(document, 'playing', event => {
+      if (preferDisney() && event.target.tagName === 'VIDEO' && event.target !== syncTarget?.video) discoverVideos();
+    }, {capture: true});
+    signal.addEventListener('abort', () => document.dispatchEvent(new Event('naemam:disney:1:detach')), {once: true});
+  }
   function stopSync() {
+    clearInterval(disneyTimer); disneyTimer = 0; resetClock();
     cancelAnimationFrame(syncRaf); clearInterval(syncTimer); syncRaf = syncTimer = 0;
     syncAbort?.abort(); syncAbort = null; syncTarget = null; syncHasTime = false;
   }
@@ -102,6 +151,7 @@
   }
   function discoverVideos(reselect = false) {
     if (!autoSync || disposed) return;
+    if (reselect) resetClock();
     const found = [], visited = new Set();
     function visit(tree, frames = []) {
       if (!tree || visited.has(tree)) return; visited.add(tree);
@@ -121,13 +171,14 @@
     }
     visit(document);
     const selected = videoInput.value || 'auto';
-    const options = [['auto', '자동 선택'], ...found.map(entry => [entry.id, '영상 ' + entry.id + (entry.video.paused ? ' · 정지' : ' · 재생 중') + (entry.area ? '' : ' · 화면 밖')])];
+    const options = [['auto', isDisney ? '자동 · Disney+ 우선' : '자동 선택'], ...found.map(entry => [entry.id, '영상 ' + entry.id + (entry.video.paused ? ' · 정지' : ' · 재생 중') + (entry.area ? '' : ' · 화면 밖')])];
     videoInput.replaceChildren(...options.map(([value, label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; return option; }));
     videoInput.value = selected === 'auto' || found.some(entry => entry.id === selected) ? selected : 'auto';
     let target = found.find(entry => entry.id === videoInput.value);
-    if (!target && !reselect && connected(syncTarget) && readableVideo()) target = found.find(entry => entry.video === syncTarget.video);
+    if (!target && !isDisney && !reselect && connected(syncTarget) && readableVideo()) target = found.find(entry => entry.video === syncTarget.video);
     if (!target) target = found.filter(entry => entry.area > 0 && !entry.video.error).sort((a, b) => {
-      const rank = entry => (entry.video.readyState >= 1 ? 4 : 0) + (!entry.video.paused && !entry.video.ended ? 2 : 0);
+      const rank = entry => (entry.video.readyState >= 1 ? 4 : 0) + (!entry.video.paused && !entry.video.ended ? 2 : 0)
+        + (isDisney && entry.video.matches('video.hive-video, disney-web-player video') ? 1 : 0);
       return rank(b) - rank(a) || b.area - a.area;
     })[0];
     bindVideo(target || null);
@@ -144,33 +195,46 @@
   function syncVideoNow() {
     if (!autoSync || disposed) return;
     cancelAnimationFrame(syncRaf); syncRaf = 0;
-    syncHasTime = readableVideo();
+    const wasConnected = syncHasTime, wasPlaying = playing, previousPosition = position;
+    const ms = sourceTime();
+    syncHasTime = ms !== null;
+    comparison.hidden = !disneyClock || !readableVideo();
+    if (!comparison.hidden) {
+      const label = '본편 ' + fmt(ms).slice(0, 8) + ' · 영상 ' + fmt(syncTarget.video.currentTime * 1000).slice(0, 8);
+      if (comparison.textContent !== label) comparison.textContent = label;
+    }
     if (syncHasTime) {
-      const video = syncTarget.video;
-      position = video.currentTime * 1000 - delayMs; playing = !video.paused && !video.ended;
-      const state = video.ended ? '종료' : video.seeking ? '이동 중' : video.paused ? '일시정지' : video.readyState < 3 ? '버퍼링' : '재생 중';
-      syncMessage('영상 ' + syncTarget.id + ' 연결 · ' + state + ' · ' + video.playbackRate + '×');
-      if (playing) syncRaf = requestAnimationFrame(syncVideoNow);
+      const video = readableVideo() ? syncTarget.video : null;
+      playing = video ? !video.paused && !video.ended : ms !== position + delayMs;
+      position = ms - delayMs;
+      const state = !video ? '시간 추적 중' : video.ended ? '종료' : video.seeking ? '이동 중' : video.paused ? '일시정지' : video.readyState < 3 ? '버퍼링' : '재생 중';
+      const source = disneyClock ? 'Disney+ 본편 시간 연결' : (preferDisney() ? '본편 시간 미연결 · ' : '') + '영상 ' + syncTarget.id + ' 연결';
+      syncMessage(source + ' · ' + state + (video ? ' · ' + video.playbackRate + '×' : ''));
+      if (playing && !preferDisney()) syncRaf = requestAnimationFrame(syncVideoNow);
     } else {
       playing = false;
-      syncMessage(connected(syncTarget) ? '영상 시간을 기다리는 중입니다. 영상 플레이어에서 재생해 주세요.' : '연결할 영상을 찾는 중입니다. 영상을 재생한 뒤 다시 찾기를 누르세요. 다른 사이트의 삽입 영상은 읽지 못할 수 있습니다.');
+      syncMessage(preferDisney() && hadDisneyClock ? 'Disney+ 본편 시간 재연결 중 · 계속 기다리면 다시 찾기를 누르세요.' :
+        connected(syncTarget) ? '영상 시간을 기다리는 중입니다. 영상 플레이어에서 재생해 주세요.' : '연결할 영상을 찾는 중입니다. 영상을 재생한 뒤 다시 찾기를 누르세요. 다른 사이트의 삽입 영상은 읽지 못할 수 있습니다.');
     }
-    if (cues.length) render();
+    if (cues.length && (!preferDisney() || wasConnected !== syncHasTime || wasPlaying !== playing || position !== previousPosition)) render();
   }
   function setAutoSync(enabled) {
     if (enabled === autoSync) return;
     if (enabled) {
       pause(); autoSync = true; syncInput.checked = true; syncOptions.hidden = false; speedRow.hidden = true;
       discoverVideos(true);
+      if (isDisney) disneyTimer = setInterval(() => { if (preferDisney()) syncVideoNow(); }, 80);
       syncTimer = setInterval(() => {
-        if (!readableVideo()) discoverVideos(); else syncVideoNow();
+        if (!readableVideo() || (preferDisney() && (syncTarget.video.ended || !visibleArea(syncTarget.video)))) discoverVideos();
+        else syncVideoNow();
       }, 1000);
     } else {
-      if (readableVideo()) position = syncTarget.video.currentTime * 1000 - delayMs;
+      position = time();
       autoSync = false; stopSync(); playing = false; position = Math.max(0, Math.min(total, position));
       syncInput.checked = false; syncOptions.hidden = true; speedRow.hidden = false;
       if (cues.length) render(true);
     }
+    matchHint.hidden = !autoSync; cueList.classList.toggle('syncing', autoSync);
   }
   function setDelay(value) {
     if (!Number.isFinite(value) || Math.abs(value) > 86400000) { showStatus('자막 지연은 −86400초부터 86400초까지 입력해 주세요.', true); delayInput.value = String(delayMs / 1000); return; }
@@ -290,11 +354,18 @@
   on(fileInput, 'change', e => { openFile(e.target.files[0]); e.target.value = ''; });
   on(encoding, 'change', () => { if (lastBytes) { try { loadBytes(lastBytes, lastName, true); } catch (e) { showStatus(e.message, true); } } });
   on(languageInput, 'change', () => { if (loadedSubtitles) installTrack(languageInput.value); });
-  function time() { if (autoSync) return readableVideo() ? syncTarget.video.currentTime * 1000 - delayMs : position; return playing ? Math.min(total, anchorPosition + (performance.now() - anchorTime) * speed) : position; }
+  function time() {
+    if (autoSync) { const ms = sourceTime(); return ms === null ? position : ms - delayMs; }
+    return playing ? Math.min(total, anchorPosition + (performance.now() - anchorTime) * speed) : position;
+  }
   function pause() { if (playing) position = time(); playing = false; cancelAnimationFrame(raf); if (cues.length) render(); }
   function togglePlay() {
     if (!cues.length) return;
     if (autoSync) {
+      if (preferDisney() && hadDisneyClock) {
+        if (!disneyClock || !requestPlayer(playing ? 'pause' : 'play')) playerFailed();
+        return;
+      }
       const video = requireVideo(); if (!video) return;
       if (!video.paused && !video.ended) video.pause();
       else video.play().catch(() => { if (!disposed && autoSync && syncTarget?.video === video) showStatus('영상 플레이어의 재생 버튼을 직접 눌러주세요.', true); });
@@ -306,6 +377,14 @@
   function seek(ms) {
     if (!cues.length || !Number.isFinite(ms)) return false;
     if (autoSync) {
+      if (preferDisney() && hadDisneyClock) {
+        const targetMs = Math.round(ms + delayMs);
+        if (targetMs < 0 || (disneyClock?.end && targetMs > disneyClock.end)) {
+          showStatus('지연값을 적용하면 본편 범위를 벗어나는 시간입니다.', true); return false;
+        }
+        if (!disneyClock || !requestPlayer(targetMs)) { playerFailed(); return false; }
+        jumpDirty = false; syncVideoNow(); return true;
+      }
       const video = requireVideo(); if (!video) return false;
       const target = (ms + delayMs) / 1000;
       if (target < 0 || (Number.isFinite(video.duration) && target > video.duration)) { showStatus('지연값을 적용하면 영상 범위를 벗어나는 시간입니다.', true); return false; }
@@ -345,7 +424,12 @@
     const first = listPage * pageSize, items = filteredCues.slice(first, first + pageSize);
     for (const {cue, index} of items) {
       const row = make('button', 'cue'); row.type = 'button'; row.dataset.cueId = String(cue.id);
-      row.append(make('span', 'cue-time', String(index + 1) + ' · ' + fmt(cue.start)), make('span', 'cue-text', cue.text)); cueList.append(row); visibleRows.set(cue.id, row);
+      row.append(make('span', 'cue-time', String(index + 1) + ' · ' + fmt(cue.start)), make('span', 'cue-text', cue.text));
+      const entry = make('div', 'cue-entry'), align = make('button', 'align-cue', '지금 맞추기');
+      align.type = 'button'; align.dataset.cueId = row.dataset.cueId;
+      align.title = '영상을 이동하지 않고 이 대사의 시작을 지금에 맞춤';
+      align.setAttribute('aria-label', (index + 1) + '번 대사 지금 맞추기');
+      entry.append(row, align); cueList.append(entry); visibleRows.set(cue.id, row);
     }
     if (!items.length) cueList.append(make('div', 'list-empty', cues.length ? '일치하는 대사가 없습니다.' : '자막 파일을 열면 대사가 표시됩니다.'));
     listCount.textContent = items.length ? (first + 1) + '–' + (first + items.length) + ' / ' + filteredCues.length + '개' : '0개';
@@ -357,7 +441,18 @@
     cueSearch.value = ''; filterCueList(); listPage = Math.floor(index / pageSize); drawCueList(); const row = visibleRows.get(cues[index].id); if (row) { cueList.scrollTop = Math.max(0, row.offsetTop - cueList.clientHeight / 2 + row.offsetHeight / 2); row.focus({preventScroll: true}); }
   }
   on(cueSearch, 'input', filterCueList);
-  on(cueList, 'click', e => { const row = e.target.closest('button[data-cue-id]'); if (!row) return; const cue = cues.find(c => c.id === Number(row.dataset.cueId)); if (cue && seek(cue.start)) showStatus('선택한 대사로 이동했습니다.'); });
+  on(cueList, 'click', e => {
+    const row = e.target.closest('button[data-cue-id]'); if (!row) return;
+    const cue = cues.find(c => c.id === Number(row.dataset.cueId)); if (!cue) return;
+    if (autoSync && row.classList.contains('align-cue')) {
+      const ms = sourceTime();
+      if (ms === null) { showStatus('영상 시간이 연결된 뒤 다시 시도해 주세요.', true); return; }
+      const offset = Math.floor(ms) - cue.start;
+      if (Math.abs(offset) > 86400000) { showStatus('자막과 영상의 시간 차이가 하루를 넘습니다.', true); return; }
+      setDelay(offset);
+      showStatus('현재 장면에 맞췄습니다. 자막 지연 ' + (offset > 0 ? '+' : '') + (offset / 1000) + '초 · 초기화로 해제');
+    } else if (seek(cue.start)) showStatus('선택한 대사로 이동했습니다.');
+  });
   drawCueList();
   on(speedInput, 'change', () => { position = time(); speed = Number(speedInput.value); anchorPosition = position; anchorTime = performance.now(); });
   on(window, 'keydown', e => { if (!keyboardActive || !cues.length || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return; const path = [root.activeElement, ...e.composedPath()]; if (path.some(el => el?.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el?.tagName))) return; const key = e.key, space = e.code === 'Space' || key === ' '; if (!space && key !== 'ArrowLeft' && key !== 'ArrowRight') return; e.preventDefault(); e.stopImmediatePropagation(); if (space) { if (!e.repeat) togglePlay(); } else if (e.shiftKey) nudge(key === 'ArrowLeft' ? -100 : 100); else if (key === 'ArrowLeft') previous(); else following(); }, {capture: true});
