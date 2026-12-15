@@ -1,0 +1,27 @@
+<SAMI>
+<HEAD>
+<TITLE>막차</TITLE>
+<STYLE TYPE="text/css">
+.KRCC { Name:한국어; lang:ko-KR; SAMIType:CC; }
+.ENCC { Name:English; lang:en-US; SAMIType:CC; }
+</STYLE>
+</HEAD>
+<BODY>
+<SYNC Start=0><P Class=KRCC>막차는 몇 시에 와?<P Class=ENCC>When's the last bus?
+<SYNC Start=3800><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=4000><P Class=KRCC>여긴 버스가 안 다녀.<P Class=ENCC>No buses stop here.
+<SYNC Start=7600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=8000><P Class=KRCC>그럼 넌 뭘 기다리는데?<P Class=ENCC>Then what are you waiting for?
+<SYNC Start=11600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=12000><P Class=KRCC>저 배가 돌아오는 거.<P Class=ENCC>That boat to come back.
+<SYNC Start=15600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=16000><P Class=KRCC>누가 타고 있는데?<P Class=ENCC>Who's on it?
+<SYNC Start=19600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=20000><P Class=KRCC>내가 밥 주는 사람.<P Class=ENCC>The human I feed.
+<SYNC Start=23600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=24000><P Class=KRCC>네가 밥을 줘?<P Class=ENCC>You feed them?
+<SYNC Start=27600><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+<SYNC Start=28000><P Class=KRCC>생선 반은 늘 남겨 놔.<P Class=ENCC>I always save half the fish.
+<SYNC Start=32000><P Class=KRCC>&nbsp;<P Class=ENCC>&nbsp;
+</BODY>
+</SAMI>
